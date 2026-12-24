@@ -10,6 +10,7 @@ import {
   OperationType,
 } from '../lib/firestoreErrorHandler';
 import { useAppData } from '../context/AppDataContext';
+import { useBackLayer } from '../lib/backButton';
 
 const NOTES_COLLECTION = 'notes';
 const NOTES_STORAGE_KEY = 'aarambh_infra_notes';
@@ -163,6 +164,14 @@ export function Notepad() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [noteToDeleteId]);
+
+  // Close mobile editor & delete confirmation via browser/Android Back button
+  useBackLayer(mobileView === 'editor', () => {
+    void handleBackToList();
+  });
+  useBackLayer(noteToDeleteId !== null, () => {
+    setNoteToDeleteId(null);
+  });
 
   const handleSelectNote = (note: CloudNote, openEditorOnMobile = false) => {
     setSelectedNoteId(note.id);
@@ -525,8 +534,8 @@ export function Notepad() {
 
       {/* Delete Note Confirmation Modal */}
       {noteToDeleteId && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)] bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-200">
             <div className="p-6 text-center border-b border-slate-100">
               <div className="w-12 h-12 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={22} />

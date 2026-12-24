@@ -38,8 +38,14 @@ import { db } from '../lib/firebase';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAppData } from '../context/AppDataContext';
+import { setBackButtonFallback, useBackLayer } from '../lib/backButton';
+import { saveOrSharePdfBlob } from '../lib/pdfExport';
+
+export type DashboardTab = 'dashboard' | 'invoices' | 'expenses' | 'workers' | 'vendors' | 'clients' | 'notepad';
 
 interface DashboardProps {
+  activeTab: DashboardTab;
+  onTabChange: (tab: DashboardTab) => void;
   onCreate: () => void;
   onEdit: (invoice: Invoice) => void;
 }
@@ -48,20 +54,36 @@ import { InvoiceTemplate } from './InvoiceTemplate';
 
 import { LOGO_URL, LOGO_MAIN_URL, LOGO_NAME_URL } from '../constants';
 
-export function Dashboard({ onCreate, onEdit }: DashboardProps) {
+export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: DashboardProps) {
+  const setActiveTab = onTabChange;
   const { cloudInvoices, setCloudInvoices, isSyncing, refreshAllData } = useAppData();
   const [invoices, setInvoices] = useState<Invoice[]>(() => getInvoices());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'invoices' | 'expenses' | 'workers' | 'vendors' | 'clients' | 'notepad'>('dashboard');
   const [invoiceToDelete, setInvoiceToDelete] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [invoiceToDownload, setInvoiceToDownload] = useState<Invoice | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const downloadRef = React.useRef<HTMLDivElement>(null);
   const mainRef = React.useRef<HTMLElement>(null);
+
+  useBackLayer(isMoreMenuOpen, () => setIsMoreMenuOpen(false));
+  useBackLayer(invoiceToDelete !== null, () => {
+    if (!isDeleting) setInvoiceToDelete(null);
+  });
+
+  useEffect(() => {
+    return setBackButtonFallback(() => {
+      if (activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+        return true;
+      }
+      return false;
+    });
+  }, [activeTab, setActiveTab]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -268,9 +290,17 @@ export function Dashboard({ onCreate, onEdit }: DashboardProps) {
             pagebreak: { mode: 'css', before: ['.pdf-page-2', '.pdf-log-page'] }
           };
 
+          const fileName = `Invoice_${inv.invoiceNo || 'Draft'}.pdf`;
           const { clone, cleanup } = await preparePdfClone(downloadRef.current);
           try {
-            await html2pdf().from(clone).set(opt).save();
+            const pdfBlob: Blob = await html2pdf().from(clone).set(opt).outputPdf('blob');
+            const mode = await saveOrSharePdfBlob(pdfBlob, fileName);
+            setPdfNotice(
+              mode === 'native-shared'
+                ? `Saved ${fileName}`
+                : `Downloaded ${fileName}`
+            );
+            setTimeout(() => setPdfNotice(null), 2800);
           } finally {
             cleanup();
           }
@@ -1029,10 +1059,17 @@ export function Dashboard({ onCreate, onEdit }: DashboardProps) {
         </div>
       </nav>
 
+      {/* Non-blocking PDF Save Toast */}
+      {pdfNotice && (
+        <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 z-[110] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap">
+          {pdfNotice}
+        </div>
+      )}
+
       {/* Delete Confirmation Modal */}
       {invoiceToDelete && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)] animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85dvh] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col">
             <div className="p-8 text-center border-b border-gray-100">
               <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6 ring-8 ring-red-50/50">
                 <Trash2 size={32} />

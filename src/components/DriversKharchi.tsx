@@ -38,6 +38,7 @@ import {
   WorkerTransactionType,
   WorkerPaymentMode,
 } from '../types';
+import { useBackLayer } from '../lib/backButton';
 
 const WORKERS_COLLECTION = 'workers';
 const TX_COLLECTION = 'workerTransactions';
@@ -381,6 +382,23 @@ export function DriversKharchi() {
     isSavingWorker,
     ledgerWorkerId,
   ]);
+
+  // Close overlays via browser/Android Back button (LIFO order)
+  useBackLayer(ledgerWorkerId !== null, () => {
+    setLedgerWorkerId(null);
+  });
+  useBackLayer(isWorkerModalOpen, () => {
+    if (!isSavingWorker) closeWorkerModal();
+  });
+  useBackLayer(isTxModalOpen, () => {
+    if (!isSavingTx) closeTxModal();
+  });
+  useBackLayer(txToDelete !== null, () => {
+    if (!isDeleting) setTxToDelete(null);
+  });
+  useBackLayer(workerToDelete !== null, () => {
+    if (!isDeleting) setWorkerToDelete(null);
+  });
 
   // Month selector options (recent 12 months + any months present in transactions)
   const monthOptions = useMemo(() => {
@@ -1351,7 +1369,7 @@ export function DriversKharchi() {
       {/* Worker Monthly Ledger Slide-Over Drawer */}
       <AnimatePresence>
         {ledgerWorker && ledgerStats && (
-          <div className="fixed inset-0 z-[95] flex justify-end">
+          <div className="fixed inset-0 z-[100] flex justify-end">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1367,10 +1385,10 @@ export function DriversKharchi() {
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               role="dialog"
               aria-modal="true"
-              className="relative z-10 w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-gray-100"
+              className="relative z-10 w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-gray-100 pb-[env(safe-area-inset-bottom)]"
             >
               {/* Drawer Header */}
-              <div className="px-6 py-5 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0">
+              <div className="px-4 sm:px-6 pt-[max(env(safe-area-inset-top),2.25rem)] sm:pt-5 pb-4 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0 bg-white">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-xl font-black text-gray-900 tracking-tight truncate">
@@ -1394,11 +1412,12 @@ export function DriversKharchi() {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setLedgerWorkerId(null)}
                   aria-label="Close ledger"
-                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer shrink-0"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer shrink-0"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
@@ -1577,7 +1596,7 @@ export function DriversKharchi() {
       {/* Add / Edit Worker Modal */}
       <AnimatePresence>
         {isWorkerModalOpen && (
-          <div className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1593,33 +1612,35 @@ export function DriversKharchi() {
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               role="dialog"
               aria-modal="true"
-              className="relative z-10 w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-gray-100 max-h-[92vh] flex flex-col overflow-hidden"
+              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
             >
-              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-                <div>
-                  <h3 className="text-lg font-black text-gray-900 tracking-tight">
+              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
+                <div className="min-w-0 pr-2">
+                  <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate">
                     {editingWorker ? 'Edit Worker' : 'Add Worker'}
                   </h3>
-                  <p className="text-[11px] font-medium text-gray-400">
+                  <p className="text-[11px] font-medium text-gray-400 truncate">
                     {editingWorker
                       ? 'Changes update this worker profile everywhere.'
                       : 'Add a driver, operator, helper, or supervisor.'}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={closeWorkerModal}
                   disabled={isSavingWorker}
                   aria-label="Close dialog"
-                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
               <form
                 onSubmit={handleSaveWorker}
-                className="p-6 space-y-4 overflow-y-auto flex-1"
+                className="flex flex-col flex-1 min-h-0 overflow-hidden"
               >
+                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
                 {workerFormError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -1802,7 +1823,9 @@ export function DriversKharchi() {
                   </div>
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2.5">
+                </div>
+
+                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
                   <button
                     type="button"
                     onClick={closeWorkerModal}
@@ -1831,7 +1854,7 @@ export function DriversKharchi() {
       {/* Add / Edit Transaction Modal */}
       <AnimatePresence>
         {isTxModalOpen && (
-          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1847,33 +1870,35 @@ export function DriversKharchi() {
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               role="dialog"
               aria-modal="true"
-              className="relative z-10 w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-gray-100 max-h-[92vh] flex flex-col overflow-hidden"
+              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
             >
-              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-                <div>
-                  <h3 className="text-lg font-black text-gray-900 tracking-tight">
+              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
+                <div className="min-w-0 pr-2">
+                  <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate">
                     {editingTx ? 'Edit Entry' : txForm.type}
                   </h3>
-                  <p className="text-[11px] font-medium text-gray-400">
+                  <p className="text-[11px] font-medium text-gray-400 truncate">
                     {selectedTxWorker
                       ? `${selectedTxWorker.name} · ${selectedTxWorker.role}`
                       : 'Select a worker to log payment'}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={closeTxModal}
                   disabled={isSavingTx}
                   aria-label="Close dialog"
-                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
               <form
                 onSubmit={handleSaveTx}
-                className="p-6 space-y-4 overflow-y-auto flex-1"
+                className="flex flex-col flex-1 min-h-0 overflow-hidden"
               >
+                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
                 {txFormError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -2069,7 +2094,9 @@ export function DriversKharchi() {
                   />
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2.5">
+                </div>
+
+                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
                   <button
                     type="button"
                     onClick={closeTxModal}
@@ -2097,8 +2124,8 @@ export function DriversKharchi() {
 
       {/* Delete Worker Confirmation Modal */}
       {workerToDelete && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)] bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="p-8 text-center border-b border-gray-100">
               <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6 ring-8 ring-red-50/50">
                 <Trash2 size={32} />
@@ -2140,8 +2167,8 @@ export function DriversKharchi() {
 
       {/* Delete Transaction Confirmation Modal */}
       {txToDelete && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)] bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="p-8 text-center border-b border-gray-100">
               <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6 ring-8 ring-red-50/50">
                 <Trash2 size={32} />

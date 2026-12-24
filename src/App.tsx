@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Dashboard } from './components/Dashboard';
+import { Dashboard, DashboardTab } from './components/Dashboard';
 import { InvoiceEditor } from './components/InvoiceEditor';
 import { Invoice } from './types';
 import { createDefaultInvoice } from './utils';
@@ -10,6 +10,7 @@ type View = 'dashboard' | 'editor';
 function AppShell() {
   const { cloudInvoices } = useAppData();
   const [view, setView] = useState<View>('dashboard');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
   const [currentInvoice, setCurrentInvoice] = useState<Invoice | null>(null);
 
   const lastInvoiceNo = useMemo(() => {
@@ -50,7 +51,12 @@ function AppShell() {
   return (
     <div className="antialiased text-gray-900 font-sans">
       {view === 'dashboard' ? (
-        <Dashboard onCreate={handleCreateNew} onEdit={handleEdit} />
+        <Dashboard
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onCreate={handleCreateNew}
+          onEdit={handleEdit}
+        />
       ) : (
         currentInvoice && (
           <InvoiceEditor

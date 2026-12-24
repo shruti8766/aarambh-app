@@ -23,6 +23,7 @@ import { db } from '../lib/firebase';
 import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreErrorHandler';
 import { Expense, ExpenseCategory, ExpensePaymentMode } from '../types';
 import { useAppData } from '../context/AppDataContext';
+import { useBackLayer } from '../lib/backButton';
 
 const EXPENSES_COLLECTION = 'expenses';
 const EXPENSES_STORAGE_KEY = 'aarambh_infra_expenses';
@@ -257,6 +258,14 @@ export function DieselExpenses() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isModalOpen, isSaving, expenseToDelete, isDeleting]);
+
+  // Close overlays via browser/Android Back button
+  useBackLayer(isModalOpen, () => {
+    if (!isSaving) closeModal();
+  });
+  useBackLayer(expenseToDelete !== null, () => {
+    if (!isDeleting) setExpenseToDelete(null);
+  });
 
   // Unique previously used vehicle numbers & vendors for datalist autocomplete
   const vehicleSuggestions = useMemo(() => {
@@ -1146,7 +1155,7 @@ export function DieselExpenses() {
       {/* Add / Edit Expense Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1164,38 +1173,40 @@ export function DieselExpenses() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="expense-modal-title"
-              className="relative z-10 w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-gray-100 max-h-[92vh] flex flex-col overflow-hidden"
+              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
             >
               {/* Modal Header */}
-              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-                <div>
+              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
+                <div className="min-w-0 pr-2">
                   <h3
                     id="expense-modal-title"
-                    className="text-lg font-black text-gray-900 tracking-tight"
+                    className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate"
                   >
                     {editingExpense ? 'Edit Expense' : 'Add Expense'}
                   </h3>
-                  <p className="text-[11px] font-medium text-gray-400">
+                  <p className="text-[11px] font-medium text-gray-400 truncate">
                     {editingExpense
                       ? 'Changes will overwrite the existing entry.'
                       : 'Record diesel, repair, tyre, toll, or site spend.'}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={closeModal}
                   disabled={isSaving}
                   aria-label="Close dialog"
-                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
               {/* Modal Form */}
               <form
                 onSubmit={handleSaveExpense}
-                className="p-6 space-y-4 overflow-y-auto flex-1"
+                className="flex flex-col flex-1 min-h-0 overflow-hidden"
               >
+                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
                 {formError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -1432,8 +1443,10 @@ export function DieselExpenses() {
                   />
                 </div>
 
-                {/* Modal Footer */}
-                <div className="pt-2 flex items-center justify-end gap-2.5">
+                </div>
+
+                {/* Sticky Modal Footer */}
+                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
                   <button
                     type="button"
                     onClick={closeModal}
@@ -1461,8 +1474,8 @@ export function DieselExpenses() {
 
       {/* Delete Confirmation Modal */}
       {expenseToDelete && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)] bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="p-8 text-center border-b border-gray-100">
               <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6 ring-8 ring-red-50/50">
                 <Trash2 size={32} />
