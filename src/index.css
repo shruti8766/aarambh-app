@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-invoice-black: #000000;
+  --color-invoice-white: #ffffff;
+  --color-invoice-blue: #1e3a8a;
+  --color-invoice-gray-50: #f9fafb;
+  --color-invoice-gray-100: #f3f4f6;
+  --color-invoice-gray-200: #e5e7eb;
+}
+
+@layer base {
+  body {
+    @apply bg-zinc-100 text-zinc-900;
+  }
+}
+
+/* Print / PDF Export Utilities */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  body {
+    background: white !important;
+  }
+}
+
+/* Custom scrollbar for tables on mobile */
+.overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0,0,0,0.1) transparent;
+}
+
+.overflow-x-auto::-webkit-scrollbar {
+  height: 4px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb {
+  background-color: rgba(0,0,0,0.1);
+  border-radius: 10px;
+}
+
+/* Hide scrollbar for compact mobile bottom navigation */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+

@@ -1,0 +1,16 @@
+{
+  "projects": {
+    "default": "shruti-10a50",
+    "y": "shruti-10a50"
+  },
+  "targets": {
+    "shruti-10a50": {
+      "hosting": {
+        "aarmbh": [
+          "aarmbh"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

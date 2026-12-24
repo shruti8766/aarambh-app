@@ -1,0 +1,247 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['invoiceNo', 'customerName', 'totalAmount', 'date', 'createdAt'])
+        && data.invoiceNo is string && data.invoiceNo.size() <= 100
+        && data.customerName is string && data.customerName.size() <= 200
+        && data.totalAmount is number
+        && (data.pdfUrl == null || (data.pdfUrl is string && data.pdfUrl.size() <= 2048))
+        && data.date is string;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['id', 'date', 'category', 'amount', 'paymentMode', 'createdAt'])
+        && data.keys().hasOnly(['id', 'date', 'vehicleNo', 'category', 'litres', 'ratePerLitre', 'amount', 'paymentMode', 'pumpOrVendor', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('vehicleNo' in data) || (data.vehicleNo is string && data.vehicleNo.size() <= 50))
+        && data.category in ['Diesel', 'Repair & Spares', 'Tyre', 'Toll', 'Site Expense', 'Other']
+        && (!('litres' in data) || data.litres == null || (data.litres is number && data.litres >= 0 && data.litres <= 100000))
+        && (!('ratePerLitre' in data) || data.ratePerLitre == null || (data.ratePerLitre is number && data.ratePerLitre >= 0 && data.ratePerLitre <= 10000))
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.paymentMode in ['Cash', 'UPI', 'Bank Transfer', 'Credit at Pump']
+        && (!('pumpOrVendor' in data) || (data.pumpOrVendor is string && data.pumpOrVendor.size() <= 150))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidWorker(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'wageType', 'baseWage', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'role', 'phone', 'assignedVehicle', 'wageType', 'baseWage', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['Operator', 'Driver', 'Helper', 'Supervisor', 'Other']
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
+        && (!('assignedVehicle' in data) || (data.assignedVehicle is string && data.assignedVehicle.size() <= 50))
+        && data.wageType in ['Monthly', 'Daily']
+        && data.baseWage is number && data.baseWage >= 0 && data.baseWage <= 10000000
+        && data.status in ['Active', 'Inactive']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidWorkerTransaction(data) {
+      return data.keys().hasAll(['id', 'workerId', 'date', 'monthKey', 'type', 'amount', 'paymentMode', 'createdAt'])
+        && data.keys().hasOnly(['id', 'workerId', 'date', 'monthKey', 'type', 'daysWorked', 'amount', 'paymentMode', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workerId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.type in ['Kharchi / Advance', 'Bhatta', 'Salary Paid', 'Bonus', 'Deduction']
+        && (!('daysWorked' in data) || data.daysWorked == null || (data.daysWorked is number && data.daysWorked >= 0 && data.daysWorked <= 31))
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.paymentMode in ['Cash', 'UPI', 'Bank Transfer']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'category', 'phone', 'vehicleOrMachine', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.category in ['Petrol Pump', 'Hired Machinery', 'Spare Parts & Repair', 'Material Supplier', 'Other']
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
+        && (!('vehicleOrMachine' in data) || (data.vehicleOrMachine is string && data.vehicleOrMachine.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidVendorTransaction(data) {
+      return data.keys().hasAll(['id', 'vendorId', 'date', 'type', 'amount', 'paymentMode', 'createdAt'])
+        && data.keys().hasOnly(['id', 'vendorId', 'date', 'type', 'amount', 'paymentMode', 'referenceNo', 'description', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.vendorId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.type in ['Bill / Credit', 'Payment Made']
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.paymentMode in ['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Credit']
+        && (!('referenceNo' in data) || (data.referenceNo is string && data.referenceNo.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['id', 'companyName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'companyName', 'contactPerson', 'phone', 'siteLocation', 'gstin', 'state', 'stateCode', 'address', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 25))
+        && (!('siteLocation' in data) || (data.siteLocation is string && data.siteLocation.size() <= 160))
+        && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20))
+        && (!('state' in data) || (data.state is string && data.state.size() <= 60))
+        && (!('stateCode' in data) || (data.stateCode is string && data.stateCode.size() <= 10))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 400))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['id', 'title', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 20000
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // Invoices collection (unchanged behavior)
+    match /invoices/{invoiceId} {
+      allow read: if true;
+      allow create: if isValidInvoice(incoming());
+      allow update: if isValidInvoice(incoming());
+      allow delete: if true;
+    }
+
+    // Expenses collection (single-owner app without login UI; strict schema validation)
+    match /expenses/{expenseId} {
+      allow list: if true;
+      allow get: if isValidId(expenseId);
+      allow create: if isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().id == expenseId;
+      allow update: if isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'vehicleNo', 'category', 'litres', 'ratePerLitre', 'amount', 'paymentMode', 'pumpOrVendor', 'notes', 'updatedAt']);
+      allow delete: if isValidId(expenseId);
+    }
+
+    // Workers collection (single-owner app without login UI; strict schema validation)
+    match /workers/{workerId} {
+      allow list: if true;
+      allow get: if isValidId(workerId);
+      allow create: if isValidId(workerId)
+        && isValidWorker(incoming())
+        && incoming().id == workerId;
+      allow update: if isValidId(workerId)
+        && isValidWorker(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'phone', 'assignedVehicle', 'wageType', 'baseWage', 'status', 'updatedAt']);
+      allow delete: if isValidId(workerId);
+    }
+
+    // Worker transactions collection (single-owner app without login UI; strict schema validation)
+    match /workerTransactions/{transactionId} {
+      allow list: if true;
+      allow get: if isValidId(transactionId);
+      allow create: if isValidId(transactionId)
+        && isValidWorkerTransaction(incoming())
+        && incoming().id == transactionId;
+      allow update: if isValidId(transactionId)
+        && isValidWorkerTransaction(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['workerId', 'date', 'monthKey', 'type', 'daysWorked', 'amount', 'paymentMode', 'notes', 'updatedAt']);
+      allow delete: if isValidId(transactionId);
+    }
+
+    // Vendors collection (single-owner app without login UI; strict schema validation)
+    match /vendors/{vendorId} {
+      allow list: if true;
+      allow get: if isValidId(vendorId);
+      allow create: if isValidId(vendorId)
+        && isValidVendor(incoming())
+        && incoming().id == vendorId;
+      allow update: if isValidId(vendorId)
+        && isValidVendor(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'phone', 'vehicleOrMachine', 'notes', 'updatedAt']);
+      allow delete: if isValidId(vendorId);
+    }
+
+    // Vendor transactions collection (single-owner app without login UI; strict schema validation)
+    match /vendorTransactions/{transactionId} {
+      allow list: if true;
+      allow get: if isValidId(transactionId);
+      allow create: if isValidId(transactionId)
+        && isValidVendorTransaction(incoming())
+        && incoming().id == transactionId;
+      allow update: if isValidId(transactionId)
+        && isValidVendorTransaction(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['vendorId', 'date', 'type', 'amount', 'paymentMode', 'referenceNo', 'description', 'updatedAt']);
+      allow delete: if isValidId(transactionId);
+    }
+
+    // Clients collection (single-owner app without login UI; strict schema validation)
+    match /clients/{clientId} {
+      allow list: if true;
+      allow get: if isValidId(clientId);
+      allow create: if isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().id == clientId;
+      allow update: if isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'contactPerson', 'phone', 'siteLocation', 'gstin', 'state', 'stateCode', 'address', 'notes', 'updatedAt']);
+      allow delete: if isValidId(clientId);
+    }
+
+    // Notes collection (single-owner app without login UI; strict schema validation)
+    match /notes/{noteId} {
+      allow list: if true;
+      allow get: if isValidId(noteId);
+      allow create: if isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().id == noteId;
+      allow update: if isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'updatedAt']);
+      allow delete: if isValidId(noteId);
+    }
+  }
+}
