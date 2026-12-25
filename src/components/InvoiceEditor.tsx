@@ -221,11 +221,19 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
       const fileName = `Invoice_${invoiceNumber}.pdf`;
       try {
         if ((window as any).AndroidPDF && typeof (window as any).AndroidPDF.savePdf === 'function') {
+          // 1. Android APK native bridge (saves directly to Downloads)
           const pdfDataUri = await html2pdf().set(opt).from(clone).outputPdf('datauristring');
           (window as any).AndroidPDF.savePdf(pdfDataUri, fileName);
         } else {
-          // Desktop browser fallback
-          await html2pdf().set(opt).from(clone).save(fileName);
+          // 2. iOS / Mobile Share Sheet (opens "Save to Files" / WhatsApp)
+          const pdfBlob = await html2pdf().set(opt).from(clone).outputPdf('blob');
+          const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+          if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({ files: [pdfFile], title: fileName });
+          } else {
+            // 3. Laptop / Desktop browser fallback
+            await html2pdf().set(opt).from(clone).save(fileName);
+          }
         }
       } catch (pdfError: any) {
         const reason = pdfError?.message || String(pdfError || 'Unknown PDF error');
