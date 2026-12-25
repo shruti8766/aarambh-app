@@ -543,9 +543,6 @@ export const InvoiceTemplate = forwardRef<HTMLDivElement, InvoiceTemplateProps>(
                 </div>
                 <div className="text-right">
                   <div className="text-invoice-blue font-bold text-sm">Prop: {invoice.company.proprietor}</div>
-                  <div className="text-[10px] font-black text-gray-500 uppercase tracking-tighter">
-                    Activity Log | Page {pageIndex + 1} of {logPages.length}
-                  </div>
                 </div>
               </div>
 

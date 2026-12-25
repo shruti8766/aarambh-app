@@ -37,6 +37,7 @@ import {
   VendorPaymentMode,
 } from '../types';
 import { useBackLayer } from '../lib/backButton';
+import { MobileSafeModal } from './MobileSafeModal';
 
 const VENDORS_COLLECTION = 'vendors';
 const TX_COLLECTION = 'vendorTransactions';
@@ -1576,53 +1577,42 @@ export function VendorsPayables() {
       </AnimatePresence>
 
       {/* Add / Edit Vendor Modal */}
-      <AnimatePresence>
-        {isVendorModalOpen && (
-          <div className="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => !isSavingVendor && closeVendorModal()}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 24, scale: 0.98 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              role="dialog"
-              aria-modal="true"
-              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
+      <MobileSafeModal
+        isOpen={isVendorModalOpen}
+        onClose={closeVendorModal}
+        closeDisabled={isSavingVendor}
+        title={editingVendor ? 'Edit Vendor' : 'Add Vendor'}
+        subtitle={
+          editingVendor
+            ? 'Updates this supplier across all khata entries.'
+            : 'Petrol pump, hired machinery owner, mechanic, or supplier.'
+        }
+        zIndexClass="z-[105]"
+        onSubmit={handleSaveVendor}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeVendorModal}
+              disabled={isSavingVendor}
+              className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
-                <div className="min-w-0 pr-2">
-                  <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate">
-                    {editingVendor ? 'Edit Vendor' : 'Add Vendor'}
-                  </h3>
-                  <p className="text-[11px] font-medium text-gray-400 truncate">
-                    {editingVendor
-                      ? 'Updates this supplier across all khata entries.'
-                      : 'Petrol pump, hired machinery owner, mechanic, or supplier.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeVendorModal}
-                  disabled={isSavingVendor}
-                  aria-label="Close dialog"
-                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <form
-                onSubmit={handleSaveVendor}
-                className="flex flex-col flex-1 min-h-0 overflow-hidden"
-              >
-                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingVendor}
+              className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+            >
+              {isSavingVendor && (
+                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              )}
+              {editingVendor ? 'Save Changes' : 'Add Vendor'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
                 {vendorFormError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -1731,86 +1721,56 @@ export function VendorsPayables() {
                   />
                 </div>
 
-                </div>
-
-                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
-                  <button
-                    type="button"
-                    onClick={closeVendorModal}
-                    disabled={isSavingVendor}
-                    className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingVendor}
-                    className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {isSavingVendor && (
-                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    )}
-                    {editingVendor ? 'Save Changes' : 'Add Vendor'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </MobileSafeModal>
 
       {/* Add / Edit Transaction Modal */}
-      <AnimatePresence>
-        {isTxModalOpen && (
-          <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => !isSavingTx && closeTxModal()}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 24, scale: 0.98 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              role="dialog"
-              aria-modal="true"
-              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
+      <MobileSafeModal
+        isOpen={isTxModalOpen}
+        onClose={closeTxModal}
+        closeDisabled={isSavingTx}
+        title={
+          editingTx
+            ? 'Edit Entry'
+            : txForm.type === 'Bill / Credit'
+            ? 'Add Bill / Credit'
+            : 'Record Payment'
+        }
+        subtitle={
+          selectedTxVendor
+            ? `${selectedTxVendor.name} · ${selectedTxVendor.category}`
+            : 'Select a vendor'
+        }
+        zIndexClass="z-[110]"
+        onSubmit={handleSaveTx}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeTxModal}
+              disabled={isSavingTx}
+              className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
-                <div className="min-w-0 pr-2">
-                  <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate">
-                    {editingTx
-                      ? 'Edit Entry'
-                      : txForm.type === 'Bill / Credit'
-                      ? 'Add Bill / Credit'
-                      : 'Record Payment'}
-                  </h3>
-                  <p className="text-[11px] font-medium text-gray-400 truncate">
-                    {selectedTxVendor
-                      ? `${selectedTxVendor.name} · ${selectedTxVendor.category}`
-                      : 'Select a vendor'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeTxModal}
-                  disabled={isSavingTx}
-                  aria-label="Close dialog"
-                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <form
-                onSubmit={handleSaveTx}
-                className="flex flex-col flex-1 min-h-0 overflow-hidden"
-              >
-                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingTx}
+              className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+            >
+              {isSavingTx && (
+                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              )}
+              {editingTx
+                ? 'Save Changes'
+                : txForm.type === 'Bill / Credit'
+                ? 'Save Bill'
+                : 'Save Payment'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
                 {txFormError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -1996,37 +1956,8 @@ export function VendorsPayables() {
                   />
                 </div>
 
-                </div>
-
-                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
-                  <button
-                    type="button"
-                    onClick={closeTxModal}
-                    disabled={isSavingTx}
-                    className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingTx}
-                    className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {isSavingTx && (
-                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    )}
-                    {editingTx
-                      ? 'Save Changes'
-                      : txForm.type === 'Bill / Credit'
-                      ? 'Save Bill'
-                      : 'Save Payment'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </MobileSafeModal>
 
       {/* Delete Vendor Confirmation Modal */}
       {vendorToDelete && (

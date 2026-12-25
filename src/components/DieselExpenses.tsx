@@ -24,6 +24,7 @@ import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreErrorHan
 import { Expense, ExpenseCategory, ExpensePaymentMode } from '../types';
 import { useAppData } from '../context/AppDataContext';
 import { useBackLayer } from '../lib/backButton';
+import { MobileSafeModal } from './MobileSafeModal';
 
 const EXPENSES_COLLECTION = 'expenses';
 const EXPENSES_STORAGE_KEY = 'aarambh_infra_expenses';
@@ -1153,60 +1154,43 @@ export function DieselExpenses() {
       </div>
 
       {/* Add / Edit Expense Modal */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[env(safe-area-inset-bottom)]">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => !isSaving && closeModal()}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            />
-
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 24, scale: 0.98 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="expense-modal-title"
-              className="relative z-10 w-full max-w-lg max-h-[85dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-xl border border-gray-100"
+      <MobileSafeModal
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        closeDisabled={isSaving}
+        title={editingExpense ? 'Edit Expense' : 'Add Expense'}
+        subtitle={
+          editingExpense
+            ? 'Changes will overwrite the existing entry.'
+            : 'Record diesel, repair, tyre, toll, or site spend.'
+        }
+        titleId="expense-modal-title"
+        zIndexClass="z-[100]"
+        onSubmit={handleSaveExpense}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeModal}
+              disabled={isSaving}
+              className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
-              {/* Modal Header */}
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
-                <div className="min-w-0 pr-2">
-                  <h3
-                    id="expense-modal-title"
-                    className="text-base sm:text-lg font-black text-gray-900 tracking-tight truncate"
-                  >
-                    {editingExpense ? 'Edit Expense' : 'Add Expense'}
-                  </h3>
-                  <p className="text-[11px] font-medium text-gray-400 truncate">
-                    {editingExpense
-                      ? 'Changes will overwrite the existing entry.'
-                      : 'Record diesel, repair, tyre, toll, or site spend.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={isSaving}
-                  aria-label="Close dialog"
-                  className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {/* Modal Form */}
-              <form
-                onSubmit={handleSaveExpense}
-                className="flex flex-col flex-1 min-h-0 overflow-hidden"
-              >
-                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-4 overscroll-contain">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+            >
+              {isSaving && (
+                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              )}
+              {editingExpense ? 'Save Changes' : 'Save Expense'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
                 {formError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl px-4 py-2.5 flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
@@ -1443,34 +1427,8 @@ export function DieselExpenses() {
                   />
                 </div>
 
-                </div>
-
-                {/* Sticky Modal Footer */}
-                <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-3 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-white">
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    disabled={isSaving}
-                    className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl py-2.5 px-5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSaving}
-                    className="bg-black text-white hover:bg-zinc-800 rounded-xl py-2.5 px-6 text-xs font-black shadow-lg shadow-zinc-200 transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {isSaving && (
-                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    )}
-                    {editingExpense ? 'Save Changes' : 'Save Expense'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </MobileSafeModal>
 
       {/* Delete Confirmation Modal */}
       {expenseToDelete && (

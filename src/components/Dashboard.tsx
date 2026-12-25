@@ -39,7 +39,6 @@ import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAppData } from '../context/AppDataContext';
 import { setBackButtonFallback, useBackLayer } from '../lib/backButton';
-import { saveOrSharePdfBlob } from '../lib/pdfExport';
 
 export type DashboardTab = 'dashboard' | 'invoices' | 'expenses' | 'workers' | 'vendors' | 'clients' | 'notepad';
 
@@ -99,15 +98,20 @@ export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: Dashboar
     if (!invoiceToDelete) return;
     setIsDeleting(true);
     const id = invoiceToDelete;
-    const isCloud = cloudInvoices.some(inv => inv.id === id);
+    const cloudMatch = cloudInvoices.find(inv => inv.id === id);
+    const isCloud = Boolean(cloudMatch);
 
-    // Update local state + cache immediately
+    // Update React state AND localStorage immediately so deleted cloud invoices never reappear from local cache
     if (isCloud) {
       setCloudInvoices((prev) => prev.filter((inv) => inv.id !== id));
-    } else {
-      deleteInvoice(id);
-      setInvoices(getInvoices());
     }
+    deleteInvoice(id);
+    if (cloudMatch?.invoiceNo) {
+      getInvoices()
+        .filter((local) => local.invoiceNo === cloudMatch.invoiceNo)
+        .forEach((local) => deleteInvoice(local.id));
+    }
+    setInvoices(getInvoices());
 
     try {
       if (isCloud) {
@@ -293,19 +297,39 @@ export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: Dashboar
           const fileName = `Invoice_${inv.invoiceNo || 'Draft'}.pdf`;
           const { clone, cleanup } = await preparePdfClone(downloadRef.current);
           try {
-            const pdfBlob: Blob = await html2pdf().from(clone).set(opt).outputPdf('blob');
-            const mode = await saveOrSharePdfBlob(pdfBlob, fileName);
-            setPdfNotice(
-              mode === 'native-shared'
-                ? `Saved ${fileName}`
-                : `Downloaded ${fileName}`
-            );
-            setTimeout(() => setPdfNotice(null), 2800);
+            const blob: Blob = await html2pdf()
+              .set(opt)
+              .from(clone)
+              .outputPdf('blob');
+            const file = new File([blob], fileName, { type: 'application/pdf' });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              try {
+                await navigator.share({ files: [file], title: fileName });
+                setPdfNotice(`Shared ${fileName}`);
+                setTimeout(() => setPdfNotice(null), 2800);
+              } catch (shareError: any) {
+                const msg = String(shareError?.message || shareError || '').toLowerCase();
+                if (shareError?.name !== 'AbortError' && !msg.includes('cancel') && !msg.includes('dismiss')) {
+                  throw shareError;
+                }
+              }
+            } else if (!/Android/i.test(navigator.userAgent || '')) {
+              await html2pdf().set(opt).from(clone).save(fileName);
+              setPdfNotice(`Downloaded ${fileName}`);
+              setTimeout(() => setPdfNotice(null), 2800);
+            } else {
+              setPdfNotice('Share/save PDF is unavailable in this view.');
+              setTimeout(() => setPdfNotice(null), 4500);
+            }
           } finally {
             cleanup();
           }
-        } catch (error) {
-          console.error('PDF generation failed', error);
+        } catch (error: any) {
+          const reason = error?.message || String(error || 'Unknown PDF error');
+          console.error('PDF generation failed:', reason, error);
+          setPdfNotice(`PDF error: ${reason}`);
+          setTimeout(() => setPdfNotice(null), 5000);
         } finally {
           setIsDownloading(false);
           setInvoiceToDownload(null);
@@ -601,11 +625,13 @@ export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: Dashboar
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={(e) => handleDeleteClick(inv.id, e)}
-                  className="p-1.5 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                  className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
                   title="Delete"
+                  aria-label="Delete invoice"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={15} />
                 </button>
               </div>
             </div>
@@ -897,7 +923,6 @@ export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: Dashboar
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="will-change-transform"
             >
               {activeTab === 'dashboard' && renderDashboard()}
               {activeTab === 'invoices' && renderInvoices()}
@@ -1081,16 +1106,18 @@ export function Dashboard({ activeTab, onTabChange, onCreate, onEdit }: Dashboar
             </div>
             <div className="p-4 bg-gray-50 grid grid-cols-2 gap-3">
               <button
+                type="button"
                 onClick={cancelDelete}
                 disabled={isDeleting}
-                className="bg-white text-gray-700 font-bold py-3 rounded-xl border border-gray-200 hover:bg-gray-100 transition-colors disabled:opacity-50"
+                className="bg-white text-gray-700 font-bold py-3 rounded-xl border border-gray-200 hover:bg-gray-100 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={confirmDelete}
                 disabled={isDeleting}
-                className="bg-red-600 text-white font-black py-3 rounded-xl hover:bg-red-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95 shadow-lg shadow-red-200"
+                className="bg-red-600 text-white font-black py-3 rounded-xl hover:bg-red-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95 shadow-lg shadow-red-200 cursor-pointer"
               >
                 {isDeleting ? (
                   <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />

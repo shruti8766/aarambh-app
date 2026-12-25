@@ -2,89 +2,78 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      if (commaIdx !== -1) {
-        resolve(result.slice(commaIdx + 1));
-      } else if (result) {
-        resolve(result);
-      } else {
-        reject(new Error('Failed to encode PDF as base64'));
-      }
-    };
-    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
-    reader.readAsDataURL(blob);
-  });
+function sanitizeFileName(fileName: string): string {
+  const safe = fileName.replace(/[\\/:*?"<>|]+/g, '_').trim();
+  return safe.toLowerCase().endsWith('.pdf') ? safe : `${safe || 'Invoice'}.pdf`;
+}
+
+function stripPdfDataUriPrefix(dataUriOrBase64: string): string {
+  const raw = dataUriOrBase64.trim();
+  const base64Marker = raw.indexOf('base64,');
+  if (base64Marker !== -1) {
+    return raw.slice(base64Marker + 'base64,'.length);
+  }
+  if (raw.startsWith('data:application/pdf;base64,')) {
+    return raw.slice('data:application/pdf;base64,'.length);
+  }
+  const commaIdx = raw.indexOf(',');
+  if (raw.startsWith('data:') && commaIdx !== -1) {
+    return raw.slice(commaIdx + 1);
+  }
+  return raw;
 }
 
 function isUserCanceledShareError(error: unknown): boolean {
+  const name = String((error as any)?.name || '');
   const msg = String((error as any)?.message || error || '').toLowerCase();
-  return msg.includes('cancel') || msg.includes('dismiss') || msg.includes('abort');
+  return (
+    name === 'AbortError' ||
+    msg.includes('cancel') ||
+    msg.includes('dismiss') ||
+    msg.includes('abort')
+  );
 }
 
 /**
- * Cross-platform PDF saver:
- * - On Capacitor native Android/iOS: writes Base64 PDF via @capacitor/filesystem
- *   (Documents with Cache fallback) and opens the native @capacitor/share sheet.
- * - On standard web browsers: triggers a clean Blob download link.
+ * On Capacitor Android/iOS: writes pure base64 PDF to Directory.Cache
+ * (no extra storage permissions needed on Android 10–15) and immediately
+ * opens the native Share sheet with the file URI attached.
+ * Only resolves after the file is written and Share.share() triggers.
  */
-export async function saveOrSharePdfBlob(
-  pdfBlob: Blob,
-  fileName: string
-): Promise<'native-shared' | 'web-downloaded'> {
-  const safeName = fileName.replace(/[\\/:*?"<>|]+/g, '_');
+export async function saveAndShareNativePdf(
+  dataUri: string,
+  fileName: string,
+  invoiceNo: string
+): Promise<'shared' | 'canceled'> {
+  const safeName = sanitizeFileName(fileName);
+  const base64Data = stripPdfDataUriPrefix(dataUri);
 
-  if (Capacitor.isNativePlatform()) {
-    const base64Data = await blobToBase64(pdfBlob);
-
-    let fileUri: string;
-    try {
-      const res = await Filesystem.writeFile({
-        path: safeName,
-        data: base64Data,
-        directory: Directory.Documents,
-        recursive: true,
-      });
-      fileUri = res.uri;
-    } catch (docErr) {
-      console.warn('Documents write failed, falling back to Cache:', docErr);
-      const res = await Filesystem.writeFile({
-        path: safeName,
-        data: base64Data,
-        directory: Directory.Cache,
-        recursive: true,
-      });
-      fileUri = res.uri;
-    }
-
-    try {
-      await Share.share({
-        title: safeName,
-        url: fileUri,
-        dialogTitle: 'Save or Share Invoice PDF',
-      });
-    } catch (shareErr) {
-      if (!isUserCanceledShareError(shareErr)) {
-        console.warn('Native share sheet failed:', shareErr);
-      }
-    }
-
-    return 'native-shared';
+  if (!base64Data) {
+    throw new Error('Generated PDF data was empty.');
   }
 
-  // Standard web browser download
-  const blobUrl = URL.createObjectURL(pdfBlob);
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = safeName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  const result = await Filesystem.writeFile({
+    path: safeName,
+    data: base64Data,
+    directory: Directory.Cache,
+  });
 
-  return 'web-downloaded';
+  try {
+    await Share.share({
+      title: safeName,
+      text: `Aarambh Infra Invoice ${invoiceNo}`,
+      url: result.uri,
+      dialogTitle: 'Save or Share Invoice PDF',
+    });
+    return 'shared';
+  } catch (shareErr) {
+    if (isUserCanceledShareError(shareErr)) {
+      return 'canceled';
+    }
+    throw shareErr;
+  }
+}
+
+export function isNativeCapacitorApp(): boolean {
+  return Capacitor.isNativePlatform();
 }

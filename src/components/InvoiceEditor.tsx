@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Save, Download, Plus, Trash2, Layout, Printer, Share2, Check } from 'lucide-react';
-import { Invoice, InvoiceItem, WorkLogEntry } from '../types';
+import { ArrowLeft, Save, Minus, Plus, Check } from 'lucide-react';
+import { Invoice, WorkLogEntry } from '../types';
 import { calculateInvoiceTotals, calculateWorkLogAmount, parseGstRate, saveInvoice, preparePdfClone } from '../utils';
-import { EditableText } from './EditableText';
 import { v4 as uuidv4 } from 'uuid';
 import html2pdf from 'html2pdf.js';
 import { db, auth } from '../lib/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useAppData } from '../context/AppDataContext';
 import { useBackLayer } from '../lib/backButton';
-import { saveOrSharePdfBlob } from '../lib/pdfExport';
 interface InvoiceEditorProps {
   initialInvoice: Invoice;
   onBack: () => void;
@@ -26,9 +24,19 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
   }));
   const [isSaving, setIsSaving] = useState(false);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [scale, setScale] = useState(1);
+  const [toastMsg, setToastMsg] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [fitScale, setFitScale] = useState(1);
+  const [userZoom, setUserZoom] = useState(1);
   const [contentHeight, setContentHeight] = useState(1123);
+  const [containerWidth, setContainerWidth] = useState(794);
+  const effectiveScale = fitScale * userZoom;
+
+  const showToast = (text: string, isError = false, durationMs = 3200) => {
+    setToastMsg({ text, isError });
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev?.text === text ? null : prev));
+    }, durationMs);
+  };
 
   useBackLayer(true, onBack);
   const paperRef = useRef<HTMLDivElement>(null);
@@ -38,13 +46,14 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
   useEffect(() => {
     const handleResize = () => {
       if (containerRef.current) {
-        const containerWidth = containerRef.current.offsetWidth;
-        const targetWidth = 794; 
-        if (containerWidth < targetWidth + 48) {
-          const newScale = (containerWidth - 32) / targetWidth;
-          setScale(newScale);
+        const width = containerRef.current.offsetWidth;
+        setContainerWidth(width);
+        const targetWidth = 794;
+        if (width < targetWidth + 48) {
+          const newScale = Math.max(0.25, (width - 24) / targetWidth);
+          setFitScale(newScale);
         } else {
-          setScale(1);
+          setFitScale(1);
         }
       }
     };
@@ -207,20 +216,27 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
         pagebreak: { mode: 'css', before: ['.pdf-page-2', '.pdf-log-page'] }
       };
 
-      // Build sanitized clone with Base64 inline logo & non-clipping static text divs
+      // Build sanitized clone with local Base64 inline logo & stamp (zero external fetches)
       const { clone, cleanup } = await preparePdfClone(element);
-      let pdfBlob: Blob;
+      const fileName = `Invoice_${invoiceNumber}.pdf`;
       try {
-        pdfBlob = await html2pdf().from(clone).set(opt).output('blob');
+        if ((window as any).AndroidPDF && typeof (window as any).AndroidPDF.savePdf === 'function') {
+          const pdfDataUri = await html2pdf().set(opt).from(clone).outputPdf('datauristring');
+          (window as any).AndroidPDF.savePdf(pdfDataUri, fileName);
+        } else {
+          // Desktop browser fallback
+          await html2pdf().set(opt).from(clone).save(fileName);
+        }
+      } catch (pdfError: any) {
+        const reason = pdfError?.message || String(pdfError || 'Unknown PDF error');
+        console.error('PDF generation/export failed:', reason, pdfError);
+        setIsSaving(false);
+        showToast(`PDF error: ${reason}`, true, 5500);
+        return;
       } finally {
         cleanup();
         element.style.width = originalWidth;
       }
-
-      const fileName = `Invoice_${invoiceNumber}.pdf`;
-
-      // Cross-platform PDF export (Capacitor Filesystem + Share on Android/iOS, Blob download on web)
-      const saveMode = await saveOrSharePdfBlob(pdfBlob, fileName);
 
       const nowIso = new Date().toISOString();
       const cacheEntry = {
@@ -247,8 +263,9 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
           : [cacheEntry, ...prev];
       });
 
-      // Single setDoc write to Firestore (Use setDoc with ID to prevent duplicates)
+      // Single setDoc write of ONLY invoice JSON to Firestore (never upload PDF binary)
       const invoiceRef = doc(db, 'invoices', invoice.id);
+      let cloudSyncError: string | null = null;
       try {
         await setDoc(invoiceRef, {
           ...cacheEntry,
@@ -256,9 +273,10 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
           updatedAt: serverTimestamp(),
         }, { merge: true });
       } catch (firestoreError: any) {
-        console.error('Firestore Save Error:', firestoreError);
+        cloudSyncError = firestoreError?.message || String(firestoreError || 'Firestore write failed');
+        console.error('Firestore Save Error:', cloudSyncError, firestoreError);
         const errInfo = {
-          error: firestoreError.message,
+          error: cloudSyncError,
           operationType: 'write',
           path: `invoices/${invoice.id}`,
           authInfo: {
@@ -269,23 +287,22 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
           }
         };
         console.error('Detailed Firestore Error:', JSON.stringify(errInfo));
-        throw firestoreError;
       }
 
       setIsSaving(false);
       setShowSaveSuccess(true);
-      setToastMsg(
-        saveMode === 'native-shared'
-          ? `Saved ${fileName}`
-          : `Invoice saved & downloaded`
-      );
       setTimeout(() => setShowSaveSuccess(false), 2000);
-      setTimeout(() => setToastMsg(null), 3000);
-    } catch (error) {
-      console.error('Save & Download failed:', error);
+
+      if (cloudSyncError) {
+        showToast(`Save sync failed: ${cloudSyncError}`, true, 5500);
+      } else {
+        showToast('Invoice saved & downloaded', false, 3000);
+      }
+    } catch (error: any) {
+      const reason = error?.message || String(error || 'Unexpected error');
+      console.error('Save & Download failed:', reason, error);
       setIsSaving(false);
-      setToastMsg('Save failed. Please check your connection.');
-      setTimeout(() => setToastMsg(null), 3500);
+      showToast(`Error: ${reason}`, true, 5500);
     }
   };
 
@@ -331,52 +348,108 @@ export function InvoiceEditor({ initialInvoice, onBack }: InvoiceEditorProps) {
 
       {/* Non-blocking Toast */}
       {toastMsg && (
-        <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(max(env(safe-area-inset-bottom),1rem)+4.25rem)] sm:bottom-6 z-[110] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap">
-          {toastMsg}
+        <div
+          role={toastMsg.isError ? 'alert' : 'status'}
+          className={`fixed left-1/2 -translate-x-1/2 bottom-[calc(max(env(safe-area-inset-bottom),1rem)+4.5rem)] sm:bottom-6 z-[110] max-w-[calc(100vw-2rem)] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg break-words text-center ${
+            toastMsg.isError ? 'bg-red-600' : 'bg-slate-900'
+          }`}
+        >
+          {toastMsg.text}
         </div>
       )}
 
-      {/* Editor Main Content */}
-      <main ref={containerRef} className="h-fit overflow-x-hidden bg-zinc-50">
-        <div 
-          className="py-8 md:py-12 flex flex-col items-center"
-          style={{ minHeight: contentHeight * scale + 100 }}
+      {/* Editor Main Content — scrollable & pinch-zoomable on mobile */}
+      <main
+        ref={containerRef}
+        className="flex-1 overflow-auto bg-zinc-50"
+        style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+      >
+        <div
+          className="pt-6 pb-28 md:py-12 px-3 flex justify-center"
+          style={{
+            minWidth: Math.max(794 * effectiveScale + 24, containerWidth),
+            minHeight: contentHeight * effectiveScale + 140,
+            touchAction: 'pan-x pan-y pinch-zoom',
+          }}
         >
-          <div 
-            ref={scaleWrapperRef}
-            className="transition-transform duration-200"
-            style={{ 
-              transform: `scale(${scale})`, 
-              transformOrigin: 'top center',
-              width: '794px',
-              height: 'max-content'
+          <div
+            className="relative shrink-0"
+            style={{
+              width: 794 * effectiveScale,
+              height: contentHeight * effectiveScale,
+              touchAction: 'pan-x pan-y pinch-zoom',
             }}
           >
-            <InvoiceTemplate 
-              ref={paperRef}
-              invoice={invoice}
-              isEditable={true}
-              onUpdateCompany={updateCompany}
-              onUpdateCustomer={updateCustomer}
-              onUpdateInvoice={updateInvoice}
-              onSetGstRates={setGstRates}
-              onUpdateWorkLog={updateWorkLog}
-              onDeleteWorkLog={deleteWorkLog}
-              onUpdateBankDetails={updateBankDetails}
-              onAddWorkLog={addWorkLog}
-            />
+            <div
+              ref={scaleWrapperRef}
+              className="transition-transform duration-150 ease-out"
+              style={{
+                transform: `scale(${effectiveScale})`,
+                transformOrigin: 'top left',
+                width: '794px',
+                height: 'max-content',
+                touchAction: 'pan-x pan-y pinch-zoom',
+              }}
+            >
+              <InvoiceTemplate
+                ref={paperRef}
+                invoice={invoice}
+                isEditable={true}
+                onUpdateCompany={updateCompany}
+                onUpdateCustomer={updateCustomer}
+                onUpdateInvoice={updateInvoice}
+                onSetGstRates={setGstRates}
+                onUpdateWorkLog={updateWorkLog}
+                onDeleteWorkLog={deleteWorkLog}
+                onUpdateBankDetails={updateBankDetails}
+                onAddWorkLog={addWorkLog}
+              />
+            </div>
           </div>
         </div>
       </main>
 
-      {/* Floating Save Button for Mobile */}
-      <div className="fixed bottom-[max(env(safe-area-inset-bottom),1rem)] right-4 sm:hidden z-40">
+      {/* Floating Zoom & Save Controls for Mobile */}
+      <div className="fixed bottom-[max(env(safe-area-inset-bottom),1rem)] right-4 sm:hidden z-40 flex items-center gap-2.5">
+        <div
+          className="bg-white/95 backdrop-blur border border-slate-200 shadow-xl rounded-full px-1 py-1 flex items-center gap-0.5"
+          role="group"
+          aria-label="Invoice zoom controls"
+        >
+          <button
+            type="button"
+            onClick={() => setUserZoom((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))}
+            disabled={userZoom <= 0.5}
+            aria-label="Zoom out"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 transition-colors cursor-pointer"
+          >
+            <Minus size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setUserZoom(1)}
+            aria-label="Reset zoom to 100%"
+            className="min-w-[46px] h-9 px-1.5 rounded-full text-xs font-bold text-slate-900 tabular-nums hover:bg-slate-100 active:bg-slate-200 transition-colors cursor-pointer"
+          >
+            {Math.round(userZoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setUserZoom((z) => Math.min(2.5, Math.round((z + 0.25) * 100) / 100))}
+            disabled={userZoom >= 2.5}
+            aria-label="Zoom in"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 transition-colors cursor-pointer"
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={handleSave}
           disabled={isSaving}
           aria-label="Save and Download PDF"
-          className="w-14 h-14 bg-black text-white rounded-full flex items-center justify-center shadow-2xl active:scale-90 transition-transform ring-4 ring-white disabled:opacity-60 cursor-pointer"
+          className="w-14 h-14 bg-black text-white rounded-full flex items-center justify-center shadow-2xl active:scale-90 transition-transform ring-4 ring-white disabled:opacity-60 cursor-pointer shrink-0"
         >
           {isSaving ? <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" /> : <Save size={22} />}
         </button>
