@@ -16,6 +16,10 @@ workflows:
           npm install --no-save @capacitor/cli@9 @capacitor/core@9 @capacitor/ios@9 @capacitor/app@9 @capacitor/filesystem@9 @capacitor/share@9 --legacy-peer-deps
           rm -rf ios/App/CapApp-SPM/Package.resolved
           npx cap sync ios
+      - name: Set iOS deployment target to 16.0
+        script: |
+          sed -i '' 's/\.iOS(\.v15)/.iOS(.v16)/g' ios/App/CapApp-SPM/Package.swift
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 15\.0;/IPHONEOS_DEPLOYMENT_TARGET = 16.0;/g' ios/App/App.xcodeproj/project.pbxproj
       - name: Build unsigned iOS app (.app)
         script: |
           cd ios/App
@@ -24,6 +28,7 @@ workflows:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
