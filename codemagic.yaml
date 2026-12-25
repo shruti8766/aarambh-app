@@ -11,9 +11,10 @@ workflows:
         script: npm install --legacy-peer-deps
       - name: Build web app
         script: npm run build
-      - name: Sync Capacitor iOS
+      - name: Align Capacitor 9 & Sync iOS
         script: |
-          npm install --no-save @capacitor/cli@^7.0.0 @capacitor/core@^7.0.0 @capacitor/ios@^7.0.0 --legacy-peer-deps
+          npm install --no-save @capacitor/cli@9 @capacitor/core@9 @capacitor/ios@9 @capacitor/app@9 @capacitor/filesystem@9 @capacitor/share@9 --legacy-peer-deps
+          rm -rf ios/App/CapApp-SPM/Package.resolved
           npx cap sync ios
       - name: Build unsigned iOS app (.app)
         script: |
